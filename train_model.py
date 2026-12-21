@@ -1,4 +1,12 @@
 
+from sklearn.metrics import (
+    accuracy_score,
+    confusion_matrix,
+    classification_report,
+    precision_score,
+    recall_score,
+    f1_score
+)
 import pandas as pd
 
 # Load cleaned dataset
@@ -19,8 +27,8 @@ print(y.head())
 
 from sklearn.model_selection import train_test_split
 
-# Split dataset into training and testing sets
-X_train, X_test, y_train, y_test = train_test_split(
+# First split: separate test data
+X_temp, X_test, y_temp, y_test = train_test_split(
     X,
     y,
     test_size=0.2,
@@ -28,12 +36,28 @@ X_train, X_test, y_train, y_test = train_test_split(
     stratify=y
 )
 
-# Check the shapes
-print("\nTraining features:", X_train.shape)
-print("Testing features:", X_test.shape)
+# Second split: separate validation data
+X_train, X_val, y_train, y_val = train_test_split(
+    X_temp,
+    y_temp,
+    test_size=0.25,
+    random_state=42,
+    stratify=y_temp
+)
 
-print("Training target:", y_train.shape)
-print("Testing target:", y_test.shape)
+# Check the shapes
+print("Training set:", X_train.shape)
+print("Validation set:", X_val.shape)
+print("Testing set:", X_test.shape)
+
+print("\nTraining distribution:")
+print(y_train.value_counts())
+
+print("\nValidation distribution:")
+print(y_val.value_counts())
+
+print("\nTesting distribution:")
+print(y_test.value_counts())
 
 # Check outcome distribution
 print("\nTraining outcome distribution:")
@@ -52,6 +76,7 @@ imputer = SimpleImputer(strategy="median")
 
 # Learn median values from training data
 X_train = imputer.fit_transform(X_train)
+X_val = imputer.transform(X_val)
 
 # Apply the learned median values to testing data
 X_test = imputer.transform(X_test)
@@ -64,12 +89,11 @@ print("Testing data shape:", X_test.shape)
 from sklearn.preprocessing import StandardScaler
 
 # Create scaler
+# Scale the features
 scaler = StandardScaler()
 
-# Learn scaling parameters from training data
 X_train = scaler.fit_transform(X_train)
-
-# Apply the same scaling to testing data
+X_val = scaler.transform(X_val)
 X_test = scaler.transform(X_test)
 
 print("\nFeature scaling completed!")
@@ -80,74 +104,50 @@ print("Testing data shape:", X_test.shape)
 
 from sklearn.linear_model import LogisticRegression
 
-# Create the Logistic Regression model
+# Train the model
 model = LogisticRegression(random_state=42)
 
-# Train the model
 model.fit(X_train, y_train)
 
-print("\nModel training completed successfully!")
+# Predict using validation data
+y_val_pred = model.predict(X_val)
+
+print("\nValidation Accuracy:")
+print(accuracy_score(y_val, y_val_pred))
+
+print("\nValidation Confusion Matrix:")
+print(confusion_matrix(y_val, y_val_pred))
+
+print("\nValidation Classification Report:")
+print(classification_report(y_val, y_val_pred))
 
 
+#THRESHOLD TUNING
 
+from sklearn.metrics import precision_score, recall_score, f1_score
+# Get probabilities for positive class
+y_val_prob = model.predict_proba(X_val)[:, 1]
+thresholds = [0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6]
 
-# Make predictions on testing data
-y_pred = model.predict(X_test)
+for threshold in thresholds:
 
-print("\nPredictions:")
-print(y_pred[:10])
+    y_val_pred = (y_val_prob >= threshold).astype(int)
 
-print("\nActual values:")
-print(y_test.iloc[:10].values)
+    precision = precision_score(y_val, y_val_pred)
+    recall = recall_score(y_val, y_val_pred)
+    f1 = f1_score(y_val, y_val_pred)
 
+    print(f"\nThreshold: {threshold}")
+    print("Precision:", round(precision, 3))
+    print("Recall:", round(recall, 3))
+    print("F1 Score:", round(f1, 3))
+    # Evaluate our selected candidate threshold
+best_threshold = 0.35
 
+y_val_pred_best = (y_val_prob >= best_threshold).astype(int)
 
+print("\nConfusion Matrix at Threshold 0.35:")
+print(confusion_matrix(y_val, y_val_pred_best))
 
-from sklearn.metrics import (
-    accuracy_score,
-    classification_report,
-    confusion_matrix
-)
-
-# Calculate accuracy
-accuracy = accuracy_score(y_test, y_pred)
-
-print("\nModel Accuracy:")
-print(accuracy * 100, "%")
-
-# Generate confusion matrix
-cm = confusion_matrix(y_test, y_pred)
-
-print("\nConfusion Matrix:")
-print(cm)
-
-# Generate classification report
-print("\nClassification Report:")
-print(classification_report(y_test, y_pred))
-
-
-
-# Get prediction probabilities
-y_prob = model.predict_proba(X_test)
-
-print("\nPrediction probabilities:")
-print(y_prob[:10])
-
-print("\nProbability of diabetes:")
-print(y_prob[:10, 1])
-
-
-# Experiment with a threshold of 0.4
-threshold = 0.4
-
-y_pred_new = (y_prob[:, 1] >= threshold).astype(int)
-
-print("\nPredictions with threshold 0.4:")
-print(y_pred_new[:10])
-
-print("\nNew classification report:")
-print(classification_report(y_test, y_pred_new))
-
-print("\nNew confusion matrix:")
-print(confusion_matrix(y_test, y_pred_new))
-
+print("\nClassification Report at Threshold 0.35:")
+print(classification_report(y_val, y_val_pred_best))
